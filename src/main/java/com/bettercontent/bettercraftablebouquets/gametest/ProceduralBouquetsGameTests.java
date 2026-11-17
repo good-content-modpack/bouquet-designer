@@ -67,6 +67,13 @@ public final class ProceduralBouquetsGameTests {
         ItemStack bouquet = grid.createBouquetStack();
         List<BouquetEntry> exported = BouquetData.read(bouquet);
         helper.assertTrue(exported.equals(List.of(poppy)), "exported bouquet stack should preserve grid entries");
+
+        BouquetGridBlockEntity reloaded = new BouquetGridBlockEntity(pos, grid.getBlockState());
+        reloaded.load(grid.saveWithoutMetadata());
+        helper.assertTrue(reloaded.getEntriesView().equals(List.of(poppy)),
+            "saved grid block entity should restore the same arrangement after a reload");
+        helper.assertTrue(BouquetData.read(reloaded.createBouquetStack()).equals(exported),
+            "reloaded grid should export the same bouquet as before the save");
         helper.succeed();
     }
 
