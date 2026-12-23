@@ -1,4 +1,4 @@
-# Better Craftable Bouquets — playtest qualification inventory
+# Bouquet Designer — playtest qualification inventory
 
 **Status: source inventory and unexecuted test authoring, not a qualification result.** This checkout is not evidence that its current edits are present in the staged build-69 jars. The friends' Lineage world has not started. No tests, builds, native servers, visual harnesses, or pack runtime tiers were run for this document. Build 69 is a candidate *reference*, not permission to execute it. Review all suite authoring before any separately authorized run.
 
