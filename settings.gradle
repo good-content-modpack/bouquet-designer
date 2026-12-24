@@ -6,4 +6,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = 'better-craftable-bouquets'
+rootProject.name = 'bouquet-designer'

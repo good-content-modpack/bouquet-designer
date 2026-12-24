@@ -1,0 +1,11 @@
+{
+  "item.bouquet_designer.bouquet": "Bouquet",
+  "item.bouquet_designer.bouquet_grid": "Bouquet Grid",
+  "block.bouquet_designer.bouquet_grid": "Bouquet Grid",
+  "block.bouquet_designer.potted_bouquet": "Potted Bouquet",
+  "item.bouquet_designer.potted_bouquet": "Potted Bouquet",
+  "screen.bouquet_designer.bouquet_grid": "Bouquet Grid",
+  "screen.bouquet_designer.rotate_hint": "R rotate / Shift+R reverse",
+  "tooltip.bouquet_designer.flower_count": "Flowers: %s",
+  "tooltip.bouquet_designer.more": "+%s more"
+}
