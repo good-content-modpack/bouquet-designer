@@ -80,7 +80,7 @@ public class PottedBouquetBlock extends BaseEntityBlock {
             return InteractionResult.PASS;
         }
 
-        List<com.goodcontent.bouquetdesigner.data.BouquetEntry> entries = BouquetData.read(held);
+        List<com.goodcontent.bouquetdesigner.data.BouquetEntry> entries = BouquetData.readForTransfer(held);
         if (entries.isEmpty()) {
             return InteractionResult.CONSUME;
         }

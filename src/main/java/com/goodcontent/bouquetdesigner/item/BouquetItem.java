@@ -9,7 +9,6 @@ import com.goodcontent.bouquetdesigner.registry.ModBlocks;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Item;
@@ -31,7 +30,7 @@ public class BouquetItem extends Item {
     public InteractionResult useOn(UseOnContext context) {
         Level level = context.getLevel();
         ItemStack stack = context.getItemInHand();
-        List<BouquetEntry> entries = BouquetData.read(stack);
+        List<BouquetEntry> entries = BouquetData.readForTransfer(stack);
         if (entries.isEmpty()) {
             return InteractionResult.PASS;
         }
@@ -71,7 +70,7 @@ public class BouquetItem extends Item {
         int shown = Math.min(5, entries.size());
         for (int i = 0; i < shown; i++) {
             BouquetEntry entry = entries.get(i);
-            BuiltInRegistries.ITEM.getOptional(entry.itemId()).ifPresent(item ->
+            BouquetData.resolve(entry).ifPresent(item ->
                 tooltip.add(Component.literal("- ").append(item.getDescription()).withStyle(ChatFormatting.DARK_GRAY))
             );
         }

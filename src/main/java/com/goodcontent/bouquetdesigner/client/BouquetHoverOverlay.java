@@ -61,12 +61,11 @@ public final class BouquetHoverOverlay {
         Vec3 local = hit.getLocation().subtract(pos.getX(), pos.getY(), pos.getZ());
         int x = BouquetPlacement.gridCoordinate(local.x);
         int z = BouquetPlacement.gridCoordinate(local.z);
-        BouquetPlacement.State placementState = BouquetPlacement.state(
-            bouquetGrid.getAt(x, z).isPresent(),
-            bouquetGrid.isFull(),
-            player.isShiftKeyDown(),
-            ModCommonConfig.ALLOW_REPLACEMENT_WHEN_SNEAKING.get()
-        );
+        boolean occupied = bouquetGrid.getAt(x, z).isPresent();
+        BouquetPlacement.State placementState = occupied && !bouquetGrid.hasUsableFlowerAt(x, z)
+            ? BouquetPlacement.State.BLOCKED_OCCUPIED
+            : BouquetPlacement.state(occupied, bouquetGrid.isFull(), player.isShiftKeyDown(),
+                ModCommonConfig.ALLOW_REPLACEMENT_WHEN_SNEAKING.get());
         ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(heldFlower.getItem());
         BouquetEntry ghost = BouquetPlacement.entry(pos, player.getUUID(), itemId, x, z);
 

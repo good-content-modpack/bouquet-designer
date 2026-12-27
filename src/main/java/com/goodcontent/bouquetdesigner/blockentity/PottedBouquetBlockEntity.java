@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -18,21 +19,21 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public class PottedBouquetBlockEntity extends BlockEntity {
     private final List<BouquetEntry> entries = new ArrayList<>();
+    private Tag opaque;
 
     public PottedBouquetBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.POTTED_BOUQUET.get(), pos, state);
     }
 
     public boolean isEmpty() {
-        return entries.isEmpty();
+        return opaque == null && entries.isEmpty();
     }
 
     public void setEntries(List<BouquetEntry> newEntries) {
-        entries.clear();
-        int max = Math.min(BouquetData.MAX_ENTRIES, newEntries.size());
-        for (int i = 0; i < max; i++) {
-            entries.add(newEntries.get(i));
-        }
+        if (newEntries.size() > BouquetData.MAX_ENTRIES) throw new IllegalArgumentException("Over-format bouquet");
+        var owned = List.copyOf(newEntries);
+        entries.clear(); opaque = null;
+        entries.addAll(owned);
     }
 
     public List<BouquetEntry> getEntriesView() {
@@ -41,7 +42,8 @@ public class PottedBouquetBlockEntity extends BlockEntity {
 
     public ItemStack createBouquetStack() {
         ItemStack stack = new ItemStack(ModItems.BOUQUET.get());
-        BouquetData.write(stack, entries);
+        if (opaque != null) stack.getOrCreateTag().put(BouquetData.TAG_ROOT, opaque.copy());
+        else BouquetData.write(stack, entries);
         return stack;
     }
 
@@ -56,15 +58,17 @@ public class PottedBouquetBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
-        tag.put(BouquetData.TAG_ROOT, BouquetData.toTag(entries));
+        tag.put(BouquetData.TAG_ROOT, opaque == null ? BouquetData.toTag(entries) : opaque.copy());
     }
 
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
-        entries.clear();
-        if (tag.contains(BouquetData.TAG_ROOT, CompoundTag.TAG_COMPOUND)) {
-            entries.addAll(BouquetData.fromTag(tag.getCompound(BouquetData.TAG_ROOT)));
+        entries.clear(); opaque = null;
+        Tag raw = tag.get(BouquetData.TAG_ROOT);
+        if (raw != null) {
+            var decoded = raw instanceof CompoundTag compound ? BouquetData.fromTag(compound) : List.<BouquetEntry>of();
+            if (BouquetData.isComplete(raw, decoded)) entries.addAll(decoded); else opaque = raw.copy();
         }
     }
 

@@ -1,9 +1,9 @@
 package com.goodcontent.bouquetdesigner.data;
 
-import com.goodcontent.bouquetdesigner.config.ModCommonConfig;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -35,6 +35,24 @@ public final class BouquetData {
         return fromTag(root.getCompound(TAG_ROOT));
     }
 
+    public static Optional<Item> resolve(BouquetEntry entry) {
+        return BuiltInRegistries.ITEM.getOptional(entry.itemId()).filter(item -> item != Items.AIR);
+    }
+
+    /** Consumptive operations never operate on a partially decoded or unavailable arrangement. */
+    public static List<BouquetEntry> readForTransfer(ItemStack stack) {
+        var tag = stack.getTag();
+        Tag raw = tag == null ? null : tag.get(TAG_ROOT);
+        var entries = raw instanceof CompoundTag compound ? fromTag(compound) : List.<BouquetEntry>of();
+        return isComplete(raw, entries) && entries.stream().allMatch(entry -> resolve(entry).isPresent()) ? entries : List.of();
+    }
+
+    public static boolean isComplete(Tag raw, List<BouquetEntry> entries) {
+        // Also detects truncation, duplicate cells and unrecognized fields. Stored data from this
+        // format must be exactly representable before replacing its original payload.
+        return raw != null && toTag(entries).equals(raw);
+    }
+
     public static void write(ItemStack stack, List<BouquetEntry> entries) {
         if (entries == null || entries.isEmpty()) {
             CompoundTag root = stack.getTag();
@@ -55,7 +73,7 @@ public final class BouquetData {
         CompoundTag root = new CompoundTag();
         ListTag listTag = new ListTag();
 
-        int max = Math.min(configuredMaxEntries(), entries.size());
+        int max = Math.min(MAX_ENTRIES, entries.size());
         for (int i = 0; i < max; i++) {
             BouquetEntry entry = entries.get(i);
             CompoundTag tag = new CompoundTag();
@@ -78,7 +96,7 @@ public final class BouquetData {
         }
 
         ListTag listTag = tag.getList(TAG_ENTRIES, Tag.TAG_COMPOUND);
-        int max = Math.min(configuredMaxEntries(), listTag.size());
+        int max = Math.min(MAX_ENTRIES, listTag.size());
 
         List<BouquetEntry> entries = new ArrayList<>(max);
         Set<Integer> occupied = new LinkedHashSet<>();
@@ -91,11 +109,6 @@ public final class BouquetData {
             if (id == null) {
                 continue;
             }
-            Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-            if (item == null || item == Items.AIR) {
-                continue;
-            }
-
             int x = Mth.clamp(entryTag.getInt("x"), 0, 15);
             int z = Mth.clamp(entryTag.getInt("z"), 0, 15);
             int key = (x << 4) | z;
@@ -104,7 +117,9 @@ public final class BouquetData {
             }
 
             int rot = entryTag.getInt("rot") & 3;
-            float scale = Mth.clamp(entryTag.contains("scale", Tag.TAG_FLOAT) ? entryTag.getFloat("scale") : 1.0F, 0.65F, 1.15F);
+            float savedScale = entryTag.contains("scale", Tag.TAG_FLOAT) ? entryTag.getFloat("scale") : 1.0F;
+            if (!Float.isFinite(savedScale)) continue;
+            float scale = Mth.clamp(savedScale, 0.65F, 1.15F);
             int y = entryTag.getInt("y");
             entries.add(new BouquetEntry(id, x, z, rot, scale, y));
             occupied.add(key);
@@ -115,7 +130,7 @@ public final class BouquetData {
 
     public static long stableHash(List<BouquetEntry> entries) {
         long hash = 1125899906842597L;
-        int max = Math.min(entries.size(), configuredMaxEntries());
+        int max = Math.min(entries.size(), MAX_ENTRIES);
 
         for (int i = 0; i < max; i++) {
             BouquetEntry entry = entries.get(i);
@@ -130,13 +145,4 @@ public final class BouquetData {
         return hash;
     }
 
-    private static int configuredMaxEntries() {
-        int configured = MAX_ENTRIES;
-        try {
-            configured = ModCommonConfig.MAX_FLOWERS_PER_BOUQUET.get();
-        } catch (Throwable ignored) {
-            // Unit tests may run outside a fully initialized Forge config context.
-        }
-        return Mth.clamp(configured, 1, MAX_ENTRIES);
-    }
 }

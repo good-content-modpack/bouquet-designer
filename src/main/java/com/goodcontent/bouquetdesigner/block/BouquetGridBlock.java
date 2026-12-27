@@ -99,25 +99,22 @@ public class BouquetGridBlock extends BaseEntityBlock {
             return InteractionResult.CONSUME;
         }
 
-        if (placementState == BouquetPlacement.State.REPLACEMENT) {
-            if (level.isClientSide) {
-                return InteractionResult.SUCCESS;
-            }
-            be.removeAt(x, z).ifPresent(old -> {
-                if (!player.isCreative()) {
-                    popResource(level, pos, new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(old.itemId())));
-                }
-            });
+        if (occupied && !be.hasUsableFlowerAt(x, z)) {
+            return InteractionResult.CONSUME; // Recovery-only cells cannot be replaced by extracting their previous contents.
         }
-
         if (level.isClientSide) {
             return InteractionResult.SUCCESS;
         }
 
         ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(held.getItem());
         BouquetEntry entry = BouquetPlacement.entry(pos, player.getUUID(), id, x, z);
-        if (!be.addEntry(entry)) {
-            return InteractionResult.CONSUME;
+        ItemStack refund = ItemStack.EMPTY;
+        if (placementState == BouquetPlacement.State.REPLACEMENT) {
+            refund = be.replace(entry);
+            if (refund.isEmpty()) return InteractionResult.CONSUME;
+        } else {
+            if (!be.addEntry(entry)) return InteractionResult.CONSUME;
+            be.markUpdated();
         }
 
         boolean consume = !player.isCreative() || ModCommonConfig.CONSUME_FLOWERS_IN_CREATIVE.get();
@@ -125,7 +122,7 @@ public class BouquetGridBlock extends BaseEntityBlock {
             held.shrink(1);
         }
 
-        be.markUpdated();
+        if (!player.isCreative() && !refund.isEmpty()) popResource(level, pos, refund);
         level.playSound(null, pos, SoundEvents.GRASS_PLACE, SoundSource.BLOCKS, 0.7F, 0.9F + level.random.nextFloat() * 0.2F);
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
@@ -135,14 +132,16 @@ public class BouquetGridBlock extends BaseEntityBlock {
     }
 
     public static boolean isValidFlower(ItemStack stack) {
-        return !stack.isEmpty() && (stack.is(ModTags.Items.BOUQUET_FLOWERS) || stack.is(ItemTags.FLOWERS));
+        // Entries only preserve the item ID and transform, never stack metadata.
+        return !stack.isEmpty() && !stack.hasTag() && (stack.is(ModTags.Items.BOUQUET_FLOWERS) || stack.is(ItemTags.FLOWERS))
+            && !stack.serializeNBT().contains("ForgeCaps");
     }
 
     @Override
     public List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
         List<ItemStack> drops = new ArrayList<>();
         if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof BouquetGridBlockEntity be) {
-            if (!be.getEntriesView().isEmpty()) {
+            if (be.hasArrangement()) {
                 drops.add(be.createBouquetStack());
             } else {
                 drops.add(new ItemStack(ModItems.BOUQUET_GRID_ITEM.get()));

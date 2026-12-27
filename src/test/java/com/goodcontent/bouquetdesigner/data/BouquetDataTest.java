@@ -113,6 +113,18 @@ class BouquetDataTest {
     }
 
     @Test
+    void unavailableFlowerCoordinatesAndTransformsRoundTrip() {
+        var entries = List.of(new BouquetEntry(id("minecraft:poppy"), 0, 0, 2, 1.0F, 3),
+            new BouquetEntry(id("missing_provider:unavailable_flower"), 15, 3, 1, 0.8F, -2));
+        var tag = BouquetData.toTag(entries);
+        assertEquals(entries, BouquetData.fromTag(tag));
+        assertTrue(BouquetData.isComplete(tag, entries));
+        var rows = tag.getList(BouquetData.TAG_ENTRIES, Tag.TAG_COMPOUND);
+        rows.add(rows.get(0).copy());
+        assertFalse(BouquetData.isComplete(tag, BouquetData.fromTag(tag)));
+    }
+
+    @Test
     void toTagPreservesYOffsetForRendererVariation() {
         CompoundTag tag = BouquetData.toTag(List.of(
             new BouquetEntry(id("minecraft:poppy"), 2, 3, 0, 1.0F, -2)

@@ -13,6 +13,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 public final class BouquetGridMenu extends AbstractContainerMenu {
     public static final int GRID_COLUMNS = 16;
@@ -28,6 +29,8 @@ public final class BouquetGridMenu extends AbstractContainerMenu {
     public static final int ROTATE_COUNTERCLOCKWISE_BUTTON = 1;
 
     private final Container grid;
+    private final Player viewer;
+    @Nullable private final BlockPos packetGridPos;
     private void observe(Player player, String event, String result, String reason, int slot, int amount) {
         if (player.level().isClientSide) return;
         var log = com.goodcontent.bouquetdesigner.diagnostics.RuntimeDiagnostics.LOG;
@@ -39,12 +42,18 @@ public final class BouquetGridMenu extends AbstractContainerMenu {
     }
 
     public BouquetGridMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-        this(id, inventory, findGrid(inventory, data == null ? BlockPos.ZERO : data.readBlockPos()));
+        this(id, inventory, new SimpleContainer(GRID_SLOT_COUNT), decodeGridPos(data));
     }
 
     public BouquetGridMenu(int id, Inventory inventory, Container grid) {
+        this(id, inventory, grid, null);
+    }
+
+    private BouquetGridMenu(int id, Inventory inventory, Container grid, @Nullable BlockPos packetGridPos) {
         super(ModMenus.BOUQUET_GRID.get(), id);
         this.grid = grid;
+        this.viewer = inventory.player;
+        this.packetGridPos = packetGridPos;
         checkContainerSize(grid, GRID_SLOT_COUNT);
         grid.startOpen(inventory.player);
 
@@ -66,11 +75,18 @@ public final class BouquetGridMenu extends AbstractContainerMenu {
         }
     }
 
-    private static Container findGrid(Inventory inventory, BlockPos pos) {
-        if (inventory.player.level().getBlockEntity(pos) instanceof BouquetGridBlockEntity grid) {
-            return grid;
-        }
-        return new SimpleContainer(GRID_SLOT_COUNT);
+    static BlockPos decodeGridPos(FriendlyByteBuf data) {
+        if (data == null || data.readableBytes() < Long.BYTES) throw new IllegalArgumentException("Missing bouquet grid position");
+        return data.readBlockPos();
+    }
+
+    private @Nullable BouquetGridBlockEntity rotationGrid() {
+        if (grid instanceof BouquetGridBlockEntity entity) return entity;
+        // Slot packets populate the preview even before a chunk arrives. Resolve only the
+        // exact packet position each time; never replace the preview container or load a chunk.
+        var level = viewer.level();
+        return packetGridPos != null && level.hasChunkAt(packetGridPos)
+                && level.getBlockEntity(packetGridPos) instanceof BouquetGridBlockEntity entity ? entity : null;
     }
 
     public static int slotIndex(int x, int z) {
@@ -92,12 +108,9 @@ public final class BouquetGridMenu extends AbstractContainerMenu {
 
     public int rotationForSlot(int slot) {
         checkGridSlot(slot);
-        if (grid instanceof BouquetGridBlockEntity bouquetGrid) {
-            return bouquetGrid.getAt(xForSlot(slot), zForSlot(slot))
-                .map(entry -> entry.rotation())
-                .orElse(0);
-        }
-        return 0;
+        var entity = rotationGrid();
+        return entity == null ? 0 : entity.getAt(xForSlot(slot), zForSlot(slot))
+                .map(entry -> entry.rotation()).orElse(0);
     }
 
     private static void checkGridSlot(int slot) {

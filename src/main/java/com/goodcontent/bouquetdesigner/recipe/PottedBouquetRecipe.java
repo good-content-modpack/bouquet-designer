@@ -52,7 +52,7 @@ public final class PottedBouquetRecipe extends CustomRecipe {
                 continue;
             }
             if (stack.is(ModItems.BOUQUET.get()) && bouquetEntries == null) {
-                bouquetEntries = BouquetData.read(stack);
+                bouquetEntries = BouquetData.readForTransfer(stack);
                 if (bouquetEntries.isEmpty()) {
                     return null;
                 }
