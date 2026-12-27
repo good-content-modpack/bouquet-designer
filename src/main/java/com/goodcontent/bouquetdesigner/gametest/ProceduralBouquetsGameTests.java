@@ -204,10 +204,8 @@ public final class ProceduralBouquetsGameTests {
         List<BouquetEntry> entries = sampleEntries();
         potted.setEntries(entries);
 
-        var capacity = ModCommonConfig.MAX_FLOWERS_PER_BOUQUET;
-        int previous = capacity.get();
+        var restore = lowerCapacityInMemory();
         try {
-            capacity.set(1);
             potted.load(potted.saveWithoutMetadata());
             LootParams.Builder loot = new LootParams.Builder(helper.getLevel())
                 .withOptionalParameter(LootContextParams.BLOCK_ENTITY, potted);
@@ -228,7 +226,7 @@ public final class ProceduralBouquetsGameTests {
             helper.assertTrue(potted.getBlockState().use(level, player, InteractionHand.MAIN_HAND, hit).consumesAction() && potted.isEmpty()
                 && player.getInventory().items.stream().anyMatch(item -> item.is(ModItems.BOUQUET.get()) && BouquetData.read(item).equals(entries)),
                 "empty-hand extraction after reload returns the full arrangement above the current cap");
-        } finally { capacity.set(previous); }
+        } finally { restore.run(); }
         helper.succeed();
     }
 
@@ -303,17 +301,34 @@ public final class ProceduralBouquetsGameTests {
         } finally { holder.bindTags(tags); }
     }
 
+    // Both checks are synchronous. Never write the file-backed config: its watcher can
+    // reload a partial TOML between placement and the saved-grid assertions.
+    private static Runnable lowerCapacityInMemory() {
+        var loaded = java.util.Objects.requireNonNull(net.minecraftforge.fml.config.ConfigTracker.INSTANCE
+            .fileMap().get(ProceduralBouquets.MOD_ID + "-common.toml"), "Missing loaded common config");
+        var original = loaded.getConfigData();
+        var fixture = com.electronwill.nightconfig.core.CommentedConfig.inMemory();
+        fixture.putAll(original);
+        fixture.set("maxFlowersPerBouquet", 1);
+        try {
+            ModCommonConfig.SPEC.setConfig(fixture);
+            if (ModCommonConfig.MAX_FLOWERS_PER_BOUQUET.get() != 1) throw new IllegalStateException("Fixture capacity not applied");
+            return () -> ModCommonConfig.SPEC.setConfig(original);
+        } catch (RuntimeException | Error failure) {
+            ModCommonConfig.SPEC.setConfig(original);
+            throw failure;
+        }
+    }
+
     private static void checkLoweredCapacityAndDirectReplacement(GameTestHelper helper, BlockPos local, BouquetGridBlockEntity grid) {
-        var capacity = ModCommonConfig.MAX_FLOWERS_PER_BOUQUET;
-        int previous = capacity.get();
         var player = FakePlayerFactory.getMinecraft(helper.getLevel());
         BlockPos pos = helper.absolutePos(local);
         var level = helper.getLevel();
         var state = level.getBlockState(pos);
         boolean sneaking = player.isShiftKeyDown();
         var previousHand = player.getMainHandItem();
+        var restore = lowerCapacityInMemory();
         try {
-            capacity.set(1);
             var before = grid.createBouquetStack();
             grid.load(grid.saveWithoutMetadata());
             helper.assertTrue(grid.isFull() && grid.getEntriesView().size() == 63 && ItemStack.matches(grid.createBouquetStack(), before),
@@ -338,7 +353,7 @@ public final class ProceduralBouquetsGameTests {
             helper.assertTrue(drops.size() == 1 && BouquetData.read(drops.get(0)).size() == 63,
                 "breaking/export still represents every existing entry after capacity is lowered");
         } finally {
-            capacity.set(previous); player.setShiftKeyDown(sneaking); player.setItemInHand(InteractionHand.MAIN_HAND, previousHand);
+            restore.run(); player.setShiftKeyDown(sneaking); player.setItemInHand(InteractionHand.MAIN_HAND, previousHand);
         }
     }
 
