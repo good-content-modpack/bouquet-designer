@@ -155,12 +155,25 @@ public final class ProceduralBouquetsVisualHarness {
         ))
     );
 
-    private static boolean opened;
-    private static boolean capturePending;
-    private static int startupTicks;
-    private static int pageTicks;
-    private static int page;
-    private static int finishTicks;
+    private static HarnessScreen screen;
+    private static boolean capturePending, failed;
+    private static int startupTicks, pageTicks, pageDeadline, pendingDeadline, ticks;
+    private static int page, finishTicks, renderedPage = -1;
+    private static final List<List<Integer>> observedSurfaces = new ArrayList<>();
+
+    private static List<Integer> surface(Minecraft minecraft) {
+        var target = minecraft.getMainRenderTarget();
+        double scale = minecraft.getWindow().getGuiScale();
+        return List.of(target.width, target.height, scale == Math.rint(scale) ? (int) scale : -1);
+    }
+
+    private static void fail(Minecraft minecraft, String message) {
+        if (failed) return;
+        failed = true;
+        capturePending = false;
+        System.err.println("PROCEDURAL_BOUQUETS_VISUAL_HARNESS failed page=" + page + " " + message);
+        minecraft.stop();
+    }
 
     private ProceduralBouquetsVisualHarness() {
     }
@@ -172,42 +185,67 @@ public final class ProceduralBouquetsVisualHarness {
         }
 
         Minecraft minecraft = Minecraft.getInstance();
-        if (!opened) {
-            if (minecraft.getOverlay() == null && minecraft.screen != null && ++startupTicks >= 30) {
-                minecraft.setScreen(new HarnessScreen());
-                opened = true;
-                System.out.println("PROCEDURAL_BOUQUETS_VISUAL_HARNESS screen-ready");
-            }
+        if (failed) return;
+        ticks++;
+        if (screen == null) {
+            if (ticks >= 1200) { fail(minecraft, "timed out waiting for the initial screen"); return; }
+            if (minecraft.getOverlay() == null && minecraft.screen != null) {
+                if (++startupTicks >= 30) {
+                    screen = new HarnessScreen();
+                    minecraft.setScreen(screen);
+                    pageDeadline = ticks + 600;
+                    System.out.println("PROCEDURAL_BOUQUETS_VISUAL_HARNESS screen-ready");
+                }
+            } else startupTicks = 0;
             return;
         }
-
         if (page >= CAPTURES.length) {
-            if (++finishTicks >= 20) {
-                minecraft.stop();
-            }
+            if (++finishTicks >= 20) minecraft.stop();
             return;
         }
-
-        if (!capturePending && ++pageTicks >= 30) {
+        if (ticks >= pageDeadline || (capturePending && ticks >= pendingDeadline)) {
+            fail(minecraft, "timed out waiting for render or screenshot callback");
+            return;
+        }
+        boolean visible = minecraft.screen == screen && minecraft.getOverlay() == null;
+        if (!visible) {
+            pageTicks = 0;
+            renderedPage = -1;
+            if (capturePending) fail(minecraft, "screen changed during capture");
+            return;
+        }
+        if (!capturePending && renderedPage == page && ++pageTicks >= 30) {
+            int requested = page;
+            List<Integer> measured = surface(minecraft);
+            if (!measured.equals(List.of(1600, 900, 2))) { fail(minecraft, "unexpected capture surface " + measured); return; }
             capturePending = true;
-            String capture = CAPTURES[page];
-            Screenshot.grab(minecraft.gameDirectory, capture, minecraft.getMainRenderTarget(), message ->
-                minecraft.execute(() -> finishCapture(minecraft, capture, message))
-            );
+            pendingDeadline = ticks + 240;
+            try {
+                Screenshot.grab(minecraft.gameDirectory, CAPTURES[requested], minecraft.getMainRenderTarget(), message ->
+                    minecraft.execute(() -> finishCapture(minecraft, requested, measured, message)));
+            } catch (RuntimeException failure) { fail(minecraft, "capture could not start: " + failure); }
         }
     }
 
-    private static void finishCapture(Minecraft minecraft, String capture, Component message) {
+    private static void finishCapture(Minecraft minecraft, int requested, List<Integer> measured, Component message) {
+        if (failed || !capturePending || requested != page) return;
+        String capture = CAPTURES[requested];
         Path screenshot = minecraft.gameDirectory.toPath().resolve("screenshots").resolve(capture);
-        if (!Files.isRegularFile(screenshot)) {
-            throw new IllegalStateException("Visual harness screenshot failed: " + capture + " (" + message.getString() + ")");
+        if (ticks >= pendingDeadline || minecraft.screen != screen || minecraft.getOverlay() != null
+                || !measured.equals(surface(minecraft)) || !Files.isRegularFile(screenshot, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            fail(minecraft, "screenshot not qualified: " + capture + " (" + message.getString() + ")");
+            return;
         }
         System.out.println("PROCEDURAL_BOUQUETS_VISUAL_HARNESS captured " + capture);
+        observedSurfaces.add(measured);
         page++;
         pageTicks = 0;
+        renderedPage = -1;
+        pageDeadline = ticks + 600;
         capturePending = false;
         if (page == CAPTURES.length) {
-            writeCompletion(minecraft.gameDirectory.toPath());
+            try { writeCompletion(minecraft.gameDirectory.toPath()); }
+            catch (RuntimeException failure) { fail(minecraft, "completion rejected: " + failure); }
         }
     }
 
@@ -219,13 +257,16 @@ public final class ProceduralBouquetsVisualHarness {
             metadata.put("forge", ForgeVersion.getVersion());
             metadata.put("mod", ModList.get().getModContainerById(ProceduralBouquets.MOD_ID)
                 .orElseThrow().getModInfo().getVersion().toString());
-            metadata.put("resolution", List.of(1600, 900));
-            metadata.put("gui_scale", 2);
+            var firstSurface = observedSurfaces.get(0);
+            metadata.put("resolution", firstSurface.subList(0, 2));
+            metadata.put("gui_scale", firstSurface.get(2));
+            metadata.put("observed_surfaces", List.copyOf(observedSurfaces));
             metadata.put("fixtures", List.of("empty:0", "single:1", "mixed:12", "dense:64"));
             metadata.put("captures", List.of(CAPTURES));
             Files.writeString(
                 gameDirectory.resolve("visual-harness-complete.json"),
-                new GsonBuilder().setPrettyPrinting().create().toJson(metadata) + "\n"
+                new GsonBuilder().setPrettyPrinting().create().toJson(metadata) + "\n",
+                java.nio.file.StandardOpenOption.CREATE_NEW
             );
         } catch (Exception exception) {
             throw new IllegalStateException("Unable to write visual harness completion metadata", exception);
@@ -322,6 +363,7 @@ public final class ProceduralBouquetsVisualHarness {
                 default -> {
                 }
             }
+            if (minecraft.screen == this && minecraft.getOverlay() == null) renderedPage = page;
         }
 
         private void renderPlacementAssistPage(GuiGraphics graphics) {
@@ -556,9 +598,11 @@ public final class ProceduralBouquetsVisualHarness {
                     pose,
                     buffers,
                     LightTexture.FULL_BRIGHT,
-                    0,
+                    net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
                     null,
-                    1234
+                    1234,
+                    0.0D,
+                    1.0D
                 );
             }
             graphics.flush();

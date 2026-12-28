@@ -12,8 +12,6 @@ public final class ModCreativeTabs {
             event.accept(ModItems.BOUQUET_GRID_ITEM.get());
             event.accept(ModItems.POTTED_BOUQUET_ITEM.get());
         }
-        if (event.getTabKey() == CreativeModeTabs.INGREDIENTS) {
-            event.accept(ModItems.BOUQUET.get());
-        }
+        // A loose bouquet is meaningful only after exporting a flower arrangement.
     }
 }

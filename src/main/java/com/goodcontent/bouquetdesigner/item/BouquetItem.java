@@ -27,17 +27,21 @@ public class BouquetItem extends Item {
     }
 
     @Override
+    public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
+        if (!context.getLevel().getBlockState(context.getClickedPos()).is(Blocks.FLOWER_POT)) return InteractionResult.PASS;
+        // Forge has already checked RightClickBlock. Let ItemStack perform normal item-use
+        // placement checks and capture snapshots; only the outer late-use creative restore is bypassed.
+        return stack.useOn(context);
+    }
+
+    @Override
     public InteractionResult useOn(UseOnContext context) {
         Level level = context.getLevel();
+        if (!level.getBlockState(context.getClickedPos()).is(Blocks.FLOWER_POT)) return InteractionResult.PASS;
+
         ItemStack stack = context.getItemInHand();
         List<BouquetEntry> entries = BouquetData.readForTransfer(stack);
-        if (entries.isEmpty()) {
-            return InteractionResult.PASS;
-        }
-
-        if (!level.getBlockState(context.getClickedPos()).is(Blocks.FLOWER_POT)) {
-            return InteractionResult.PASS;
-        }
+        if (entries.isEmpty()) return InteractionResult.PASS;
 
         if (level.isClientSide) {
             return InteractionResult.SUCCESS;

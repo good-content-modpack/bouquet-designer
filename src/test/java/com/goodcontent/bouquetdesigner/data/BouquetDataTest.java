@@ -134,6 +134,29 @@ class BouquetDataTest {
     }
 
     @Test
+    void nonFiniteScaleAndExtremeHeightNormalizeWithoutMakingCorruptNbtTransferable() {
+        for (float scale : new float[] {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
+            for (int y : new int[] {Integer.MIN_VALUE, Integer.MAX_VALUE}) {
+                int clampedHeight = y < 0 ? -16 : 16;
+                var expected = new BouquetEntry(id("minecraft:poppy"), 4, 5, 1, 1.0F, clampedHeight);
+                assertEquals(expected, new BouquetEntry(expected.itemId(), 4, 5, 1, scale, y));
+
+                var row = entryTag("minecraft:poppy", 4, 5, scale);
+                row.putInt("y", y);
+                var rows = new ListTag();
+                rows.add(row);
+                var root = new CompoundTag();
+                root.put(BouquetData.TAG_ENTRIES, rows);
+                var decoded = BouquetData.fromTag(root);
+                assertEquals(List.of(expected), decoded);
+                assertFalse(BouquetData.isComplete(root, decoded));
+                assertEquals(decoded, BouquetData.fromTag(BouquetData.toTag(decoded)));
+                assertEquals(y, row.getInt("y"));
+            }
+        }
+    }
+
+    @Test
     void stableHashChangesWhenEntriesChange() {
         List<BouquetEntry> first = List.of(
             new BouquetEntry(id("minecraft:poppy"), 2, 2, 1, 0.95F, 0)

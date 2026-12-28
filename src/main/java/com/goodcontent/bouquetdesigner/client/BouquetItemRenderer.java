@@ -40,10 +40,11 @@ public class BouquetItemRenderer extends BlockEntityWithoutLevelRenderer {
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.08F, 0.5F);
 
-        renderTie(entries.size(), poseStack, buffer, packedLight, packedOverlay);
+        int rendered = BouquetRenderUtil.visibleCount(entries.size(), ModClientConfig.MAX_RENDERED_FLOWERS.get());
+        renderTie(rendered, poseStack, buffer, packedLight, packedOverlay);
 
-        if (!entries.isEmpty()) {
-            BouquetRenderUtil.renderGatheredBouquet(entries, poseStack, buffer, packedLight, packedOverlay, null, hash, ModClientConfig.MAX_RENDERED_FLOWERS.get());
+        if (rendered > 0) {
+            BouquetRenderUtil.renderGatheredBouquet(entries, poseStack, buffer, packedLight, packedOverlay, null, hash, rendered);
         }
 
         poseStack.popPose();

@@ -46,6 +46,27 @@ class BouquetPlacementTest {
     }
 
     @Test
+    void onlyUsableOccupiedCellsCanOptIntoTheSecondaryGesture() {
+        org.junit.jupiter.api.Assertions.assertTrue(BouquetPlacement.secondaryReplacement(true, true));
+        org.junit.jupiter.api.Assertions.assertFalse(BouquetPlacement.secondaryReplacement(false, true));
+        org.junit.jupiter.api.Assertions.assertFalse(BouquetPlacement.secondaryReplacement(true, false));
+        org.junit.jupiter.api.Assertions.assertFalse(BouquetPlacement.secondaryReplacement(false, false));
+    }
+
+    @Test
+    void cellChoiceMatchesWireRoundingAroundEveryInternalBoundary() {
+        for (int cell = 1; cell < 16; cell++) {
+            float edge = cell / 16.0F;
+            for (double hit : new double[] { Math.nextDown((double) edge), Math.nextUp((double) edge),
+                    Math.nextDown(edge), Math.nextUp(edge) }) {
+                assertEquals(BouquetPlacement.gridCoordinate((float) hit), BouquetPlacement.gridCoordinate(hit));
+            }
+            assertEquals(cell - 1, BouquetPlacement.gridCoordinate(Math.nextDown(edge)));
+            assertEquals(cell, BouquetPlacement.gridCoordinate(Math.nextDown((double) edge)));
+        }
+    }
+
+    @Test
     void gridCoordinateClampsEveryEdge() {
         assertEquals(0, BouquetPlacement.gridCoordinate(-0.1D));
         assertEquals(0, BouquetPlacement.gridCoordinate(0.0D));

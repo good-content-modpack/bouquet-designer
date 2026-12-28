@@ -44,7 +44,7 @@ public final class PottedBouquetItemRenderer extends BlockEntityWithoutLevelRend
             packedOverlay
         );
         if (!entries.isEmpty()) {
-            poseStack.translate(0.5F, 0.0F, 0.5F);
+            poseStack.translate(0.5F, BouquetRenderUtil.pottedItemVerticalOffset(), 0.5F);
             float flowerLayerScale = BouquetRenderUtil.pottedItemFlowerLayerScale();
             poseStack.scale(flowerLayerScale, flowerLayerScale, flowerLayerScale);
             BouquetRenderUtil.renderPottedBouquet(

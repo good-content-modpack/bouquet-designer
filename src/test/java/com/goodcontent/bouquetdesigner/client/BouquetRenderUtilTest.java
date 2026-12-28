@@ -59,6 +59,17 @@ class BouquetRenderUtilTest {
     }
 
     @Test
+    void pottedItemEnlargementKeepsTheCentralSpriteSeatedAtTheRim() {
+        float normalized = (7 - 7.5F) / 7.5F;
+        float center = BouquetRenderUtil.pottedVerticalCenter(normalized, normalized, 0);
+        float lowerEdge = center - BouquetRenderUtil.pottedFlowerScale(1) / 2.0F;
+        float scale = BouquetRenderUtil.pottedItemFlowerLayerScale();
+        float offset = BouquetRenderUtil.pottedItemVerticalOffset();
+        assertEquals(BouquetRenderUtil.POT_RIM_Y, offset + scale * BouquetRenderUtil.POT_RIM_Y);
+        org.junit.jupiter.api.Assertions.assertTrue(offset + scale * lowerEdge <= BouquetRenderUtil.POT_RIM_Y);
+    }
+
+    @Test
     void gatheredTieGrowsWithTheFlowerCountWithoutBecomingAWrapper() {
         float sparse = BouquetRenderUtil.gatheredTieScale(1);
         float mixed = BouquetRenderUtil.gatheredTieScale(12);
@@ -68,6 +79,21 @@ class BouquetRenderUtilTest {
         assertEquals(0.68F, dense);
         org.junit.jupiter.api.Assertions.assertTrue(sparse < mixed);
         org.junit.jupiter.api.Assertions.assertTrue(mixed < dense);
+    }
+
+    @Test
+    void oneShownFlowerUsesTheSparseTieEvenWithSixtyFourStored() {
+        assertEquals(0.48F, BouquetRenderUtil.gatheredTieScale(BouquetRenderUtil.visibleCount(64, 1)));
+    }
+
+    @Test
+    void ghostBiasMovesAlongTheFaceNormalTowardEitherSideOfEachRotation() {
+        assertEquals(0.002F, BouquetPlacementGhostRenderer.normalBias(0, 4, 0.2));
+        assertEquals(-0.002F, BouquetPlacementGhostRenderer.normalBias(0, 4, -0.2));
+        assertEquals(0.002F, BouquetPlacementGhostRenderer.normalBias(1, 0.2, -4));
+        assertEquals(-0.002F, BouquetPlacementGhostRenderer.normalBias(1, -0.2, -4));
+        assertEquals(-0.002F, BouquetPlacementGhostRenderer.normalBias(2, 4, 0.2));
+        assertEquals(-0.002F, BouquetPlacementGhostRenderer.normalBias(3, 0.2, 4));
     }
 
     @Test

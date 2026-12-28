@@ -35,6 +35,10 @@ public final class BouquetPlacement {
         return full ? State.BLOCKED_FULL : State.VALID;
     }
 
+    public static boolean secondaryReplacement(boolean usableOccupiedCell, boolean replacementAllowed) {
+        return usableOccupiedCell && replacementAllowed;
+    }
+
     public static BouquetEntry entry(BlockPos pos, UUID playerId, ResourceLocation itemId, int x, int z) {
         long seed = pos.asLong()
             ^ playerId.getLeastSignificantBits()
@@ -46,6 +50,7 @@ public final class BouquetPlacement {
     }
 
     public static int gridCoordinate(double localCoordinate) {
-        return Mth.clamp((int) Math.floor(localCoordinate * 16.0D), 0, 15);
+        // FriendlyByteBuf writes a block-relative float, including on integrated servers.
+        return Mth.clamp((int) Math.floor((float) localCoordinate * 16.0F), 0, 15);
     }
 }

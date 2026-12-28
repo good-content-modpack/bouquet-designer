@@ -1,6 +1,7 @@
 package com.goodcontent.bouquetdesigner.block;
 
 import com.goodcontent.bouquetdesigner.blockentity.BouquetGridBlockEntity;
+import com.goodcontent.bouquetdesigner.config.BouquetRulesSync;
 import com.goodcontent.bouquetdesigner.config.ModCommonConfig;
 import com.goodcontent.bouquetdesigner.data.BouquetEntry;
 import com.goodcontent.bouquetdesigner.registry.ModItems;
@@ -31,8 +32,14 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.NetworkHooks;
 
+@Mod.EventBusSubscriber(modid = com.goodcontent.bouquetdesigner.ProceduralBouquets.MOD_ID)
 public class BouquetGridBlock extends BaseEntityBlock {
     public static final double TRAY_HEIGHT = 2.0D / 16.0D;
     private static final VoxelShape SHAPE = box(0.0D, 0.0D, 0.0D, 16.0D, 2.0D, 16.0D);
@@ -59,6 +66,21 @@ public class BouquetGridBlock extends BaseEntityBlock {
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new BouquetGridBlockEntity(pos, state);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void allowSecondaryReplacement(PlayerInteractEvent.RightClickBlock event) {
+        var player = event.getEntity();
+        if (!player.isSecondaryUseActive() || !player.isShiftKeyDown() || player.isSpectator()
+                || event.getUseBlock() != Event.Result.DEFAULT || event.getUseItem() == Event.Result.DENY
+                || event.getFace() != Direction.UP || !isValidFlower(event.getItemStack())) return;
+        var level = event.getLevel();
+        var pos = event.getPos();
+        if (!(level.getBlockEntity(pos) instanceof BouquetGridBlockEntity be)) return;
+        var hit = event.getHitVec().getLocation();
+        var rules = BouquetRulesSync.forLevel(level);
+        if (BouquetPlacement.secondaryReplacement(be.hasUsableFlowerAt(gridCoord(hit.x - pos.getX()), gridCoord(hit.z - pos.getZ())),
+                rules != null && rules.allowReplacement())) event.setUseBlock(Event.Result.ALLOW);
     }
 
     @Override
@@ -89,11 +111,10 @@ public class BouquetGridBlock extends BaseEntityBlock {
         int z = gridCoord(hit.getLocation().z - pos.getZ());
 
         boolean occupied = be.getAt(x, z).isPresent();
+        var rules = BouquetRulesSync.forLevel(level);
+        if (rules == null) return InteractionResult.CONSUME;
         BouquetPlacement.State placementState = BouquetPlacement.state(
-            occupied,
-            be.isFull(),
-            player.isShiftKeyDown(),
-            ModCommonConfig.ALLOW_REPLACEMENT_WHEN_SNEAKING.get()
+            occupied, be.isFull(rules), player.isShiftKeyDown(), rules.allowReplacement()
         );
         if (!placementState.placeable()) {
             return InteractionResult.CONSUME;

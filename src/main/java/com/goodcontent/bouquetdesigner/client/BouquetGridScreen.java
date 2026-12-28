@@ -22,6 +22,7 @@ public final class BouquetGridScreen extends AbstractContainerScreen<BouquetGrid
     private static final Component ROTATION_HINT = Component.translatable("screen.bouquet_designer.rotate_hint");
 
     private AdaptiveMenuLayout.Transform transform = new AdaptiveMenuLayout.Transform(1.0F, 0.0F, 0.0F);
+    private Slot touchscreenSource;
 
     public BouquetGridScreen(BouquetGridMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -38,6 +39,7 @@ public final class BouquetGridScreen extends AbstractContainerScreen<BouquetGrid
         super.init();
         leftPos = 0;
         topPos = 0;
+        touchscreenSource = null;
         updateTransform();
     }
 
@@ -104,12 +106,12 @@ public final class BouquetGridScreen extends AbstractContainerScreen<BouquetGrid
         PoseStack pose = graphics.pose();
         pose.pushPose();
         pose.translate(0.0F, 0.0F, 200.0F);
-        for (int gridSlot = 0; gridSlot < BouquetGridMenu.GRID_SLOT_COUNT; gridSlot++) {
-            int quarterTurns = menu.rotationForSlot(gridSlot);
+        menu.visitRotatedCells((gridSlot, quarterTurns) -> {
             Slot slot = menu.getSlot(gridSlot);
-            if (quarterTurns == 0 || !slot.hasItem()) {
-                continue;
-            }
+            // Vanilla owns both the hidden icon and split-stack preview at a touch drag's source.
+            if (slot == touchscreenSource) return;
+            var stack = slot.getItem();
+            if (stack.isEmpty()) return;
 
             int x = BouquetGridMenu.xForSlot(gridSlot);
             int z = BouquetGridMenu.zForSlot(gridSlot);
@@ -125,13 +127,13 @@ public final class BouquetGridScreen extends AbstractContainerScreen<BouquetGrid
             pose.translate(slot.x + 8.0F, slot.y + 8.0F, 0.0F);
             pose.mulPose(Axis.ZP.rotationDegrees(quarterTurns * 90.0F));
             pose.translate(-(slot.x + 8.0F), -(slot.y + 8.0F), 0.0F);
-            graphics.renderItem(slot.getItem(), slot.x, slot.y, gridSlot);
+            graphics.renderItem(stack, slot.x, slot.y, gridSlot);
             pose.popPose();
 
             if (slot == hoveredSlot) {
                 renderSlotHighlight(graphics, slot.x, slot.y, 300);
             }
-        }
+        });
         pose.popPose();
     }
 
@@ -167,7 +169,19 @@ public final class BouquetGridScreen extends AbstractContainerScreen<BouquetGrid
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         updateTransform();
-        return super.mouseClicked(transform.logicalX(mouseX), transform.logicalY(mouseY), button);
+        double x = transform.logicalX(mouseX), y = transform.logicalY(mouseY);
+        boolean handled = super.mouseClicked(x, y, button);
+        if (handled && minecraft != null && minecraft.options.touchscreen().get() && (button == 0 || button == 1)) {
+            touchscreenSource = null;
+            for (int cell = 0; cell < BouquetGridMenu.GRID_SLOT_COUNT; cell++) {
+                Slot slot = menu.getSlot(cell);
+                if (isHovering(slot.x, slot.y, 16, 16, x, y) && slot.hasItem()) {
+                    touchscreenSource = slot;
+                    break;
+                }
+            }
+        }
+        return handled;
     }
 
     @Override
@@ -185,7 +199,11 @@ public final class BouquetGridScreen extends AbstractContainerScreen<BouquetGrid
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         updateTransform();
-        return super.mouseReleased(transform.logicalX(mouseX), transform.logicalY(mouseY), button);
+        try {
+            return super.mouseReleased(transform.logicalX(mouseX), transform.logicalY(mouseY), button);
+        } finally {
+            touchscreenSource = null;
+        }
     }
 
     private void updateTransform() {

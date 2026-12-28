@@ -4,7 +4,7 @@ import com.goodcontent.bouquetdesigner.ProceduralBouquets;
 import com.goodcontent.bouquetdesigner.block.BouquetGridBlock;
 import com.goodcontent.bouquetdesigner.block.BouquetPlacement;
 import com.goodcontent.bouquetdesigner.blockentity.BouquetGridBlockEntity;
-import com.goodcontent.bouquetdesigner.config.ModCommonConfig;
+import com.goodcontent.bouquetdesigner.config.BouquetRulesSync;
 import com.goodcontent.bouquetdesigner.config.ModClientConfig;
 import com.goodcontent.bouquetdesigner.data.BouquetEntry;
 import com.goodcontent.bouquetdesigner.registry.ModBlocks;
@@ -61,11 +61,15 @@ public final class BouquetHoverOverlay {
         Vec3 local = hit.getLocation().subtract(pos.getX(), pos.getY(), pos.getZ());
         int x = BouquetPlacement.gridCoordinate(local.x);
         int z = BouquetPlacement.gridCoordinate(local.z);
+        var rules = BouquetRulesSync.forLevel(mc.level);
+        if (rules == null) return;
         boolean occupied = bouquetGrid.getAt(x, z).isPresent();
-        BouquetPlacement.State placementState = occupied && !bouquetGrid.hasUsableFlowerAt(x, z)
+        boolean usableOccupied = occupied && bouquetGrid.hasUsableFlowerAt(x, z);
+        // Secondary use normally skips block dispatch. Only the exact replacement gesture opts back in.
+        if (player.isSecondaryUseActive() && !BouquetPlacement.secondaryReplacement(usableOccupied, rules.allowReplacement())) return;
+        BouquetPlacement.State placementState = occupied && !usableOccupied
             ? BouquetPlacement.State.BLOCKED_OCCUPIED
-            : BouquetPlacement.state(occupied, bouquetGrid.isFull(), player.isShiftKeyDown(),
-                ModCommonConfig.ALLOW_REPLACEMENT_WHEN_SNEAKING.get());
+            : BouquetPlacement.state(occupied, bouquetGrid.isFull(rules), player.isShiftKeyDown(), rules.allowReplacement());
         ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(heldFlower.getItem());
         BouquetEntry ghost = BouquetPlacement.entry(pos, player.getUUID(), itemId, x, z);
 
@@ -78,9 +82,11 @@ public final class BouquetHoverOverlay {
             event.getPoseStack(),
             event.getMultiBufferSource(),
             LevelRenderer.getLightColor(mc.level, pos.above()),
-            0,
+            net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
             mc.level,
-            (int) pos.asLong()
+            (int) pos.asLong(),
+            cam.x - pos.getX() - (x + 0.5D) / 16.0D,
+            cam.z - pos.getZ() - (z + 0.5D) / 16.0D
         );
         event.getPoseStack().popPose();
 
@@ -115,7 +121,7 @@ public final class BouquetHoverOverlay {
         if (BouquetGridBlock.isValidFlower(player.getMainHandItem())) {
             return player.getMainHandItem();
         }
-        if (BouquetGridBlock.isValidFlower(player.getOffhandItem())) {
+        if (player.getMainHandItem().isEmpty() && BouquetGridBlock.isValidFlower(player.getOffhandItem())) {
             return player.getOffhandItem();
         }
         return ItemStack.EMPTY;

@@ -1,5 +1,6 @@
 package com.goodcontent.bouquetdesigner;
 
+import com.goodcontent.bouquetdesigner.config.BouquetRulesSync;
 import com.goodcontent.bouquetdesigner.config.ModClientConfig;
 import com.goodcontent.bouquetdesigner.config.ModCommonConfig;
 import com.goodcontent.bouquetdesigner.registry.ModBlockEntities;
@@ -30,6 +31,7 @@ public final class ProceduralBouquets {
         modBus.addListener(ModCreativeTabs::onBuildCreativeTabContents);
 
         ModCommonConfig.register();
+        BouquetRulesSync.register();
         ModClientConfig.register();
     }
 }

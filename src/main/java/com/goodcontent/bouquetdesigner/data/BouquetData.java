@@ -81,7 +81,7 @@ public final class BouquetData {
             tag.putInt("x", Mth.clamp(entry.x(), 0, 15));
             tag.putInt("z", Mth.clamp(entry.z(), 0, 15));
             tag.putInt("rot", entry.rotation() & 3);
-            tag.putFloat("scale", Mth.clamp(entry.scale(), 0.65F, 1.15F));
+            tag.putFloat("scale", entry.scale());
             tag.putInt("y", entry.yOffset());
             listTag.add(tag);
         }
@@ -117,9 +117,7 @@ public final class BouquetData {
             }
 
             int rot = entryTag.getInt("rot") & 3;
-            float savedScale = entryTag.contains("scale", Tag.TAG_FLOAT) ? entryTag.getFloat("scale") : 1.0F;
-            if (!Float.isFinite(savedScale)) continue;
-            float scale = Mth.clamp(savedScale, 0.65F, 1.15F);
+            float scale = entryTag.contains("scale", Tag.TAG_FLOAT) ? entryTag.getFloat("scale") : 1.0F;
             int y = entryTag.getInt("y");
             entries.add(new BouquetEntry(id, x, z, rot, scale, y));
             occupied.add(key);

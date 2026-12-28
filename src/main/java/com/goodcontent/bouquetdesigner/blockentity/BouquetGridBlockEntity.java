@@ -1,7 +1,8 @@
 package com.goodcontent.bouquetdesigner.blockentity;
 
 import com.goodcontent.bouquetdesigner.block.BouquetGridBlock;
-import com.goodcontent.bouquetdesigner.config.ModCommonConfig;
+import com.goodcontent.bouquetdesigner.config.BouquetPlacementRules;
+import com.goodcontent.bouquetdesigner.config.BouquetRulesSync;
 import com.goodcontent.bouquetdesigner.data.BouquetData;
 import com.goodcontent.bouquetdesigner.data.BouquetEntry;
 import com.goodcontent.bouquetdesigner.registry.ModBlockEntities;
@@ -101,7 +102,11 @@ public class BouquetGridBlockEntity extends BlockEntity implements WorldlyContai
     }
 
     public boolean isFull() {
-        return opaque != null || entries.size() >= Math.min(BouquetData.MAX_ENTRIES, ModCommonConfig.MAX_FLOWERS_PER_BOUQUET.get());
+        return isFull(BouquetRulesSync.forLevel(level));
+    }
+
+    public boolean isFull(@Nullable BouquetPlacementRules rules) {
+        return opaque != null || rules == null || rules.full(entries.size());
     }
 
     @Override

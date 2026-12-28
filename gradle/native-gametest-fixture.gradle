@@ -1,19 +1,14 @@
 // Source-native fixture only; actual Forge RunConfig is authoritative, never JavaExec's premature root default.
 def runConfig = minecraft.runs.getByName('gameTestServer')
-def previousDirectory = project.file(runConfig.workingDirectory)
-def attemptDirectory = previousDirectory.parentFile.name == 'attempts' ? previousDirectory :
-    project.file('run-gametest/attempts/' + UUID.randomUUID())
+def attemptId = providers.gradleProperty('nativeGameTestAttemptId').getOrElse(UUID.randomUUID().toString())
+if (!(attemptId ==~ /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/)) throw new GradleException('Invalid native attempt ID')
+def attemptDirectory = project.file('run-gametest/attempts/' + attemptId)
 project.ext.nativeGameTestDirectory = attemptDirectory
 runConfig.workingDirectory(attemptDirectory)
 // Existing old directories are never deleted, moved, mutated or silently adopted as fresh evidence.
-afterEvaluate {
-    tasks.matching { it.name in ['syncGameTestStructures', 'syncGameTestStructuresGameTest', 'prepareGametestStructures'] }.configureEach {
-        if (it instanceof Copy) into(new File(attemptDirectory, 'gameteststructures'))
-    }
-}
 def actualDirectory = {
     def directory = project.file(minecraft.runs.getByName('gameTestServer').workingDirectory).canonicalFile
-    if (directory != attemptDirectory.canonicalFile || directory == project.projectDir.canonicalFile)
+    if (directory != attemptDirectory.absoluteFile || attemptDirectory.canonicalFile != attemptDirectory.absoluteFile)
         throw new GradleException('Native RunConfig working-directory drift: ' + directory)
     directory
 }
@@ -29,6 +24,18 @@ def verifyDiagnostics = { String text ->
         ['/ERROR]', '/FATAL]', '[ERROR]', '[FATAL]', 'Mixin apply failed'].any { line.contains(it) }
     }
     if (failures) throw new GradleException('Unexpected native failed-operation diagnostics: ' + failures.take(8))
+}
+def prepareNativeStructures = tasks.register('prepareNativeGameTestStructures') {
+    doLast {
+        def directory = actualDirectory().toPath()
+        def attributes = new java.nio.file.attribute.FileAttribute[0]
+        java.nio.file.Files.createDirectories(directory.parent, attributes)
+        java.nio.file.Files.createDirectory(directory, attributes)
+        project.copy { from 'src/gameteststructures'; into directory.resolve('gameteststructures') }
+    }
+}
+tasks.matching { it.name.startsWith('prepareRunGameTestServer') || it.name == 'runGameTestServer' }.configureEach {
+    dependsOn prepareNativeStructures
 }
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     doFirst {

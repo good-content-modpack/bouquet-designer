@@ -24,7 +24,9 @@ public final class BouquetPlacementGhostRenderer {
         int packedLight,
         int packedOverlay,
         Level level,
-        int seed
+        int seed,
+        double viewX,
+        double viewZ
     ) {
         float red = red(state);
         float green = green(state);
@@ -44,8 +46,18 @@ public final class BouquetPlacementGhostRenderer {
             packedOverlay,
             level,
             seed,
-            Z_FIGHT_OFFSET
+            normalBias(entry.rotation(), viewX, viewZ)
         );
+    }
+
+    static float normalBias(int rotation, double viewX, double viewZ) {
+        double cameraSide = switch (rotation & 3) {
+            case 0 -> viewZ;
+            case 1 -> viewX;
+            case 2 -> -viewZ;
+            default -> -viewX;
+        };
+        return cameraSide < 0.0D ? -Z_FIGHT_OFFSET : Z_FIGHT_OFFSET;
     }
 
     public static float red(BouquetPlacement.State state) {

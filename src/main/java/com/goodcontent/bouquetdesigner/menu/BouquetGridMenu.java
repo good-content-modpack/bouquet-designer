@@ -113,6 +113,17 @@ public final class BouquetGridMenu extends AbstractContainerMenu {
                 .map(entry -> entry.rotation()).orElse(0);
     }
 
+    @FunctionalInterface
+    public interface RotatedCellVisitor { void visit(int slot, int quarterTurns); }
+
+    public void visitRotatedCells(RotatedCellVisitor visitor) {
+        var entity = rotationGrid();
+        if (entity == null) return;
+        for (var entry : entity.getEntriesView()) {
+            if (entry.rotation() != 0) visitor.visit(slotIndex(entry.x(), entry.z()), entry.rotation());
+        }
+    }
+
     private static void checkGridSlot(int slot) {
         if (slot < 0 || slot >= GRID_SLOT_COUNT) {
             throw new IndexOutOfBoundsException("Bouquet grid slot outside 0..255: " + slot);
@@ -175,12 +186,13 @@ public final class BouquetGridMenu extends AbstractContainerMenu {
                 return ItemStack.EMPTY;
             }
             boolean movedAny = false;
-            while (!source.isEmpty()) {
+            for (int cell = 0; cell < GRID_SLOT_COUNT && !source.isEmpty(); cell++) {
+                // Each cell admits at most one flower. Do not run a merge scan on occupied cells.
+                Slot target = slots.get(cell);
+                if (target.hasItem()) continue;
                 int before = source.getCount();
-                if (!moveItemStackTo(source, 0, GRID_SLOT_COUNT, false) || source.getCount() == before) {
-                    break;
-                }
-                movedAny = true;
+                source = target.safeInsert(source, 1);
+                movedAny |= source.getCount() < before;
             }
             if (!movedAny) {
                 observe(player, "bouquet.transfer", "rejected", "grid_full_or_no_progress", index, 0);

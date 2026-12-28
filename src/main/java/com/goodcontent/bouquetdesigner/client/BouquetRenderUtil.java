@@ -14,6 +14,7 @@ import com.mojang.math.Axis;
 
 public final class BouquetRenderUtil {
     public static final float GRID_FLOWER_HEIGHT = 0.135F;
+    static final float POT_RIM_Y = 6.0F / 16.0F;
 
     private BouquetRenderUtil() {
     }
@@ -55,7 +56,7 @@ public final class BouquetRenderUtil {
         int packedOverlay,
         Level level,
         int seed,
-        float verticalOffset
+        float normalOffset
     ) {
         renderGridFlower(
             entry,
@@ -65,7 +66,7 @@ public final class BouquetRenderUtil {
             packedOverlay,
             level,
             seed,
-            verticalOffset,
+            normalOffset,
             Minecraft.getInstance().getItemRenderer()
         );
     }
@@ -78,7 +79,7 @@ public final class BouquetRenderUtil {
         int packedOverlay,
         Level level,
         int seed,
-        float verticalOffset,
+        float normalOffset,
         ItemRenderer itemRenderer
     ) {
         ItemStack stack = stackForEntry(entry);
@@ -93,10 +94,12 @@ public final class BouquetRenderUtil {
         poseStack.pushPose();
         poseStack.translate(
             xCenter,
-            GRID_FLOWER_HEIGHT + (scale * 0.5F) + (entry.yOffset() * 0.006F) + verticalOffset,
+            GRID_FLOWER_HEIGHT + (scale * 0.5F) + (entry.yOffset() * 0.006F),
             zCenter
         );
         poseStack.mulPose(Axis.YP.rotationDegrees(entry.rotationDegrees()));
+        // Local Z is perpendicular to this rotated fixed-item sprite's upright plane.
+        if (normalOffset != 0.0F) poseStack.translate(0.0F, 0.0F, normalOffset);
         poseStack.scale(scale, scale, scale);
         itemRenderer.renderStatic(
             stack,
@@ -122,7 +125,7 @@ public final class BouquetRenderUtil {
         int maxRendered
     ) {
         ItemRenderer itemRenderer = Minecraft.getInstance().getItemRenderer();
-        int max = Math.min(entries.size(), maxRendered);
+        int max = visibleCount(entries.size(), maxRendered);
 
         for (int i = 0; i < max; i++) {
             BouquetEntry entry = entries.get(i);
@@ -223,6 +226,12 @@ public final class BouquetRenderUtil {
     static float pottedItemFlowerLayerScale() {
         return 1.25F;
     }
+
+    static float pottedItemVerticalOffset() {
+        return POT_RIM_Y * (1.0F - pottedItemFlowerLayerScale());
+    }
+
+    static int visibleCount(int stored, int limit) { return Math.min(stored, limit); }
 
     static float gatheredTieScale(int count) {
         return densityScale(count, 0.48F, 0.68F);

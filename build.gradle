@@ -27,6 +27,8 @@ configurations {
     visualHarnessRuntimeOnly.extendsFrom runtimeOnly
 }
 
+// Computed without allocating a directory; only visual preparation claims it.
+final File visualAttempt = file('run-visual-harness/attempts/' + UUID.randomUUID())
 minecraft {
     mappings channel: 'official', version: minecraft_version
     copyIdeResources = true
@@ -50,7 +52,7 @@ minecraft {
         visualHarness {
             parent minecraft.runs.client
             client true
-            workingDirectory project.file('run-visual-harness')
+            workingDirectory visualAttempt
             property 'forge.logging.console.level', 'info'
             property 'bouquet_designer.visualHarness', 'true'
             args '--width', '1600', '--height', '900'
@@ -83,7 +85,7 @@ if (file('src/gameteststructures').exists()) {
         into(project.file('run/gameteststructures'))
     }
 
-    tasks.matching { it.name.startsWith('prepareRun') }.configureEach {
+    tasks.matching { it.name.startsWith('prepareRun') && !it.name.startsWith('prepareRunGameTestServer') }.configureEach {
         dependsOn(tasks.named('syncGameTestStructures'))
     }
 }
@@ -164,25 +166,53 @@ tasks.register('verifyFull') {
 }
 apply from: file('gradle/native-gametest-fixture.gradle')
 
-tasks.register('prepareVisualHarnessOptions', Copy) {
+tasks.register('prepareVisualHarnessOptions') {
     group = 'verification'
-    description = 'Installs deterministic client settings and clears prior bouquet visual evidence.'
-    from 'src/visualHarness/options.txt'
-    into 'run-visual-harness'
-    doFirst {
-        delete fileTree('run-visual-harness/screenshots') {
-            include '01-grid.png', '02-bouquet-item.png', '03-potted-item.png', '04-potted-block.png', '05-grid-editor.png',
-                '06-elegant-bouquets.png', '06-sunset-ember.png', '07-moonlit-meadow.png', '08-blush-garden.png',
-                '09-wildflower-crown.png', '10-placement-assist.png'
-        }
-        delete 'run-visual-harness/visual-harness-complete.json'
+    description = 'Exclusively claims a fresh visual attempt and installs required options.'
+    doLast {
+        def options = file('src/visualHarness/options.txt').toPath()
+        if (!java.nio.file.Files.isRegularFile(options, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            throw new GradleException('Required visual harness options are missing or redirected')
+        if (visualAttempt.canonicalFile != visualAttempt.absoluteFile)
+            throw new GradleException('Redirected visual harness attempt: ' + visualAttempt)
+        def attributes = new java.nio.file.attribute.FileAttribute[0]
+        java.nio.file.Files.createDirectories(visualAttempt.parentFile.toPath(), attributes)
+        java.nio.file.Files.createDirectory(visualAttempt.toPath(), attributes)
+        java.nio.file.Files.copy(options, visualAttempt.toPath().resolve('options.txt'), new java.nio.file.CopyOption[0])
     }
 }
 
-tasks.configureEach {
-    if (name == 'runVisualHarness') {
-        dependsOn tasks.named('prepareVisualHarnessOptions')
+tasks.matching { it.name in ['prepareRunVisualHarness', 'runVisualHarness'] }.configureEach {
+    dependsOn tasks.named('prepareVisualHarnessOptions')
+}
+
+def bouquetEvidencePng(File evidence) {
+    javax.imageio.ImageIO.createImageInputStream(evidence).withCloseable { stream ->
+        def readers = javax.imageio.ImageIO.getImageReaders(stream)
+        if (!readers.hasNext()) throw new GradleException('Unrecognized visual evidence: ' + evidence)
+        def reader = readers.next()
+        try {
+            if (!reader.formatName.equalsIgnoreCase('png')) throw new GradleException('Visual evidence is not PNG: ' + evidence)
+            reader.input = stream
+            if (reader.getWidth(0) != 1600 || reader.getHeight(0) != 900)
+                throw new GradleException('Visual evidence is not 1600x900: ' + evidence)
+            reader.read(0)
+        } finally { reader.dispose() }
     }
+}
+
+def bouquetPixelDigest(java.awt.image.BufferedImage image) {
+    def hash = java.security.MessageDigest.getInstance('SHA-256')
+    def row = java.nio.ByteBuffer.allocate(image.width * 4)
+    def pixels = new int[image.width]
+    hash.update(java.nio.ByteBuffer.allocate(8).putInt(image.width).putInt(image.height).array())
+    for (int y = 0; y < image.height; y++) {
+        image.getRGB(0, y, image.width, 1, pixels, 0, image.width)
+        row.clear()
+        for (int pixel : pixels) row.putInt(pixel)
+        hash.update(row.array())
+    }
+    hash.digest().encodeHex().toString()
 }
 
 tasks.register('verifyVisualHarness') {
@@ -190,7 +220,7 @@ tasks.register('verifyVisualHarness') {
     description = 'Runs the isolated bouquet renderer and verifies that every visual evidence file was captured.'
     dependsOn tasks.named('runVisualHarness')
     doLast {
-        def root = file('run-visual-harness')
+        def root = visualAttempt
         def captures = [
             'screenshots/01-grid.png',
             'screenshots/02-bouquet-item.png',
@@ -209,10 +239,7 @@ tasks.register('verifyVisualHarness') {
             if (!evidence.isFile() || evidence.length() == 0L) {
                 throw new GradleException("Visual harness did not produce ${relative}")
             }
-            def image = javax.imageio.ImageIO.read(evidence)
-            if (image == null || image.width != 1600 || image.height != 900) {
-                throw new GradleException("Visual harness produced an invalid 1600x900 PNG for ${relative}")
-            }
+            def image = bouquetEvidencePng(evidence)
             def sampledColors = [] as Set
             for (int y = 0; y < image.height; y += 20) {
                 for (int x = 0; x < image.width; x += 20) {
@@ -222,7 +249,7 @@ tasks.register('verifyVisualHarness') {
             if (sampledColors.size() < 12) {
                 throw new GradleException("Visual harness produced a blank or near-blank sheet for ${relative}")
             }
-            def digest = java.security.MessageDigest.getInstance('SHA-256').digest(evidence.bytes).encodeHex().toString()
+            def digest = bouquetPixelDigest(image)
             if (!digests.add(digest)) {
                 throw new GradleException("Visual harness produced a duplicate evidence sheet for ${relative}")
             }
@@ -232,7 +259,8 @@ tasks.register('verifyVisualHarness') {
             throw new GradleException('Visual harness did not produce completion metadata')
         }
         def metadata = new groovy.json.JsonSlurper().parse(completion)
-        if (metadata.status != 'complete' || metadata.resolution != [1600, 900]
+        if (metadata.status != 'complete' || metadata.resolution != [1600, 900] || metadata.gui_scale != 2 ||
+            metadata.observed_surfaces != captures.collect { [1600, 900, 2] }
             || metadata.fixtures != ['empty:0', 'single:1', 'mixed:12', 'dense:64']
             || metadata.captures != captures.collect { it.substring('screenshots/'.length()) }) {
             throw new GradleException('Visual harness completion metadata is not successful')
@@ -244,22 +272,29 @@ jacoco {
     toolVersion = '0.8.12'
 }
 
+def bouquetCoverageClasses = sourceSets.main.output.classesDirs.asFileTree.matching {
+    include 'com/goodcontent/bouquetdesigner/data/**/*.class'
+}
+
+tasks.register('requireBouquetCoverageClasses') {
+    dependsOn tasks.named('classes')
+    doLast {
+        if (bouquetCoverageClasses.isEmpty()) throw new GradleException('No bouquet data classes matched the required JaCoCo scope')
+    }
+}
+
 tasks.named('jacocoTestReport', JacocoReport) {
     dependsOn tasks.named('test')
     reports {
         xml.required = true
         html.required = true
     }
-    classDirectories.setFrom(
-        files(classDirectories.files.collect {
-            fileTree(dir: it, include: ['com/goodcontent/bouquetdesigner/data/**'])
-        })
-    )
+    classDirectories.setFrom(bouquetCoverageClasses)
 }
 
 tasks.named('jacocoTestCoverageVerification', JacocoCoverageVerification) {
-    dependsOn tasks.named('jacocoTestReport')
-    classDirectories.setFrom(tasks.named('jacocoTestReport', JacocoReport).map { it.classDirectories })
+    dependsOn tasks.named('requireBouquetCoverageClasses'), tasks.named('jacocoTestReport')
+    classDirectories.setFrom(bouquetCoverageClasses)
     violationRules {
         rule {
             element = 'BUNDLE'
